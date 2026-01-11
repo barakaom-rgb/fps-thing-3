@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>FPS thing 3</title>
+  <style>
+    body { margin:0; overflow:hidden; background:#222; }
+    canvas { display:block; }
+    #crosshair {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 10px; height: 10px;
+      margin-left: -5px; margin-top: -5px;
+      background: red; border-radius: 50%;
+    }
+    #gameover, #levelUp {
+      position: absolute;
+      top: 30%;
+      width: 100%;
+      text-align: center;
+      color: white;
+      font-size: 48px;
+      display: none;
+      pointer-events: none;
+    }
+    #resetBtn {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 12px 24px;
+      font-size: 24px;
+      display: none;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+<div id="crosshair"></div>
+<div id="gameover">game over 😭</div>
+<div id="levelUp">level up! 😳</div>
+<button id="resetBtn">RESET</button>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+let player, bullets, enemies, dead, level, speedBoost, powerUps;
+
+function initGame() {
+  player = { x: canvas.width/2, y: canvas.height/2, speed: 5 };
+  bullets = [];
+  enemies = [];
+  dead = false;
+  level = 1;
+  speedBoost = false;
+  powerUps = [];
+  document.getElementById('gameover').style.display = 'none';
+  document.getElementById('resetBtn').style.display = 'none';
+  document.getElementById('levelUp').style.display = 'none';
+  spawnEnemies(level + 4);
+  spawnPowerUps();
+}
+
+// ENEMIES
+function spawnEnemy(speedMultiplier=1) {
+  let ex, ey;
+  do {
+    ex = Math.random()*canvas.width;
+    ey = Math.random()*canvas.height;
+  } while(Math.hypot(ex - player.x, ey - player.y) < 100);
+  enemies.push({
+    x: ex, y: ey,
+    dx: (Math.random()-0.5)*2*speedMultiplier,
+    dy: (Math.random()-0.5)*2*speedMultiplier
+  });
+}
+
+function spawnEnemies(count) { for(let i=0;i<count;i++) spawnEnemy(1 + level*0.05); }
+
+// POWER-UPS
+function spawnPowerUps() {
+  // green speed boost
+  powerUps.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, type: 'speed' });
+  // purple splatter
+  powerUps.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, type: 'splatter' });
+}
+
+document.addEventListener('keydown', e => {
+  if(dead) return;
+  let speed = player.speed;
+  if(speedBoost) speed *= 2; // double speed
+  if(e.key==='w') player.y -= speed;
+  if(e.key==='s') player.y += speed;
+  if(e.key==='a') player.x -= speed;
+  if(e.key==='d') player.x += speed;
+});
+
+document.addEventListener('click', e => {
+  if(dead) return;
+  bullets.push({
+    x: player.x, y: player.y,
+    dx: (e.clientX - player.x)/50,
+    dy: (e.clientY - player.y)/50
+  });
+});
+
+document.getElementById('resetBtn').addEventListener('click', ()=> initGame());
+
+function nextLevel() {
+  level++;
+  bullets = [];
+  player.x = canvas.width/2;
+  player.y = canvas.height/2;
+  enemies = [];
+  powerUps = [];
+  spawnEnemies(level + 4);
+  spawnPowerUps();
+  document.getElementById('levelUp').style.display = 'block';
+  setTimeout(()=>{ document.getElementById('levelUp').style.display = 'none'; }, 1500);
+}
+
+function update() {
+  if(dead) return;
+
+  // bullets
+  bullets.forEach((b,i)=>{
+    b.x += b.dx;
+    b.y += b.dy;
+  });
+
+  // enemies
+  enemies.forEach((en)=>{
+    en.x += en.dx; en.y += en.dy;
+    if(en.x<0||en.x>canvas.width) en.dx*=-1;
+    if(en.y<0||en.y>canvas.height) en.dy*=-1;
+    if(Math.hypot(en.x-player.x,en.y-player.y)<25){
+      dead = true;
+      document.getElementById('gameover').style.display='block';
+      document.getElementById('resetBtn').style.display='block';
+    }
+  });
+
+  // bullets hit enemies
+  bullets.forEach((b,i)=>{
+    enemies.forEach((en,j)=>{
+      if(Math.hypot(b.x-en.x,b.y-en.y)<20){
+        enemies.splice(j,1); bullets.splice(i,1);
+      }
+    });
+  });
+
+  // player touch power-ups
+  powerUps.forEach((p,i)=>{
+    if(Math.hypot(player.x-p.x,player.y-p.y)<20){
+      if(p.type==='speed'){
+        speedBoost = true;
+        setTimeout(()=>speedBoost=false,5000);
+      } else if(p.type==='splatter'){
+        // SPLATTER AREA BIGGER NOW = 200px
+        enemies = enemies.filter(en=>Math.hypot(en.x-player.x,en.y-player.y)>290);
+      }
+      powerUps.splice(i,1);
+    }
+  });
+
+  if(enemies.length===0 && !dead) nextLevel();
+}
+
+function draw() {
+  ctx.fillStyle='#222';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // player
+  ctx.fillStyle='blue';
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,15,0,Math.PI*2);
+  ctx.fill();
+
+  // bullets
+  ctx.fillStyle='yellow';
+  bullets.forEach(b=>{
+    ctx.beginPath();
+    ctx.arc(b.x,b.y,5,0,Math.PI*2);
+    ctx.fill();
+  });
+
+  // enemies
+  ctx.fillStyle='red';
+  enemies.forEach(en=>{
+    ctx.beginPath();
+    ctx.arc(en.x,en.y,15,0,Math.PI*2);
+    ctx.fill();
+  });
+
+  // power-ups
+  powerUps.forEach(p=>{
+    ctx.fillStyle = p.type==='speed' ? 'green':'purple';
+    ctx.beginPath();
+    ctx.arc(p.x,p.y, p.type==='speed'?12:20 ,0,Math.PI*2); // purple bigger
+    ctx.fill();
+  });
+
+  // level text
+  ctx.fillStyle='white';
+  ctx.font='24px Arial';
+  ctx.fillText('Level: '+level,20,30);
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+loop();
+</script>
+</body>
+</html>
